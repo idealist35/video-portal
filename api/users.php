@@ -15,7 +15,7 @@ $parts = explode('/', trim($apiPath, '/'));
 $id = isset($parts[1]) && is_numeric($parts[1]) ? (int) $parts[1] : null;
 
 // Fields safe to return (no password hash)
-$safeFields = 'id, email, is_verified, subscription_until, created_at';
+$safeFields = 'id, email, phone, is_verified, subscription_until, created_at';
 
 switch ($method) {
 
@@ -36,7 +36,7 @@ switch ($method) {
             // List with optional search
             $search = $_GET['search'] ?? '';
             if ($search) {
-                $stmt = $db->prepare("SELECT $safeFields FROM users WHERE email LIKE :search ORDER BY created_at DESC");
+                $stmt = $db->prepare("SELECT $safeFields FROM users WHERE email LIKE :search OR phone LIKE :search ORDER BY created_at DESC");
                 $stmt->execute([':search' => '%' . $search . '%']);
             } else {
                 $stmt = $db->query("SELECT $safeFields FROM users ORDER BY created_at DESC");
@@ -59,14 +59,22 @@ switch ($method) {
             break;
         }
 
+        $phone = empty($input['phone']) ? null : normalizePhoneNumber((string) $input['phone']);
+        if (!empty($input['phone']) && $phone === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid mobile number']);
+            break;
+        }
+
         try {
             $hash = password_hash($input['password'], PASSWORD_BCRYPT);
             $stmt = $db->prepare("
-                INSERT INTO users (email, password_hash, is_verified, subscription_until)
-                VALUES (:email, :hash, :verified, :sub)
+                INSERT INTO users (email, phone, password_hash, is_verified, subscription_until)
+                VALUES (:email, :phone, :hash, :verified, :sub)
             ");
             $stmt->execute([
                 ':email'    => strtolower(trim($input['email'])),
+                ':phone'    => $phone,
                 ':hash'     => $hash,
                 ':verified' => (int) ($input['is_verified'] ?? 1),
                 ':sub'      => $input['subscription_until'] ?? null,
@@ -78,7 +86,7 @@ switch ($method) {
         } catch (\PDOException $e) {
             if (str_contains($e->getMessage(), 'UNIQUE')) {
                 http_response_code(409);
-                echo json_encode(['error' => 'Email already exists']);
+                echo json_encode(['error' => 'Email or mobile number already exists']);
             } else {
                 http_response_code(500);
                 echo json_encode(['error' => 'Failed to create user']);
@@ -94,14 +102,22 @@ switch ($method) {
         }
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
 
-        $allowed = ['email', 'is_verified', 'subscription_until'];
+        if (!empty($input['phone']) && normalizePhoneNumber((string) $input['phone']) === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid mobile number']);
+            break;
+        }
+
+        $allowed = ['email', 'phone', 'is_verified', 'subscription_until'];
         $sets = [];
         $params = [':id' => $id];
 
         foreach ($allowed as $field) {
             if (array_key_exists($field, $input)) {
                 $sets[] = "$field = :$field";
-                $params[":$field"] = $input[$field];
+                $params[":$field"] = $field === 'phone'
+                    ? (empty($input[$field]) ? null : normalizePhoneNumber((string) $input[$field]))
+                    : $input[$field];
             }
         }
 

@@ -139,7 +139,10 @@ function syncShowcaseVideosFromR2(PDO $db, R2Client $r2): void
             ':r2_key' => $key,
             ':thumbnail' => '',
             ':category' => (string) $category,
-            ':is_free' => 1,
+            // Discovered objects start locked. A newly uploaded episode showing
+            // up in the bucket must not open itself to the public; free
+            // previews are granted deliberately.
+            ':is_free' => 0,
             ':sort_order' => $sortOrder,
             ':duration' => $duration,
         ]);
@@ -175,6 +178,30 @@ function applyShowcaseMetadataToVideo(array $video): array
         $video['sort_order'] = (int) ($item['sort_order'] ?? 0);
     }
     $video['aspect_ratio'] = (string) ($item['aspect_ratio'] ?? '');
+
+    return localizeShowcaseVideo($video, (string) ($item['slug'] ?? ''));
+}
+
+/**
+ * Translate a showcase row for display only.
+ *
+ * Deliberately not folded into getShowcaseCatalogBlueprint(): that blueprint is
+ * also what syncShowcaseVideosFromR2() writes into the videos table, and rows
+ * inserted while a visitor happened to be browsing in Arabic would then be
+ * stored in Arabic for everyone.
+ *
+ * @param array<string, mixed> $video
+ * @return array<string, mixed>
+ */
+function localizeShowcaseVideo(array $video, string $slug): array
+{
+    if ($slug === '' || !function_exists('storyContentTranslations')) {
+        return $video;
+    }
+
+    foreach ((array) (storyContentTranslations()['showcase'][$slug] ?? []) as $field => $value) {
+        $video[$field] = $value;
+    }
 
     return $video;
 }

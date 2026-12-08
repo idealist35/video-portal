@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Hikaya Watch play mark</title>
+  <defs>
+    <linearGradient id="frame" x1="10" y1="8" x2="54" y2="57" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1A202A"/>
+      <stop offset="1" stop-color="#0A0D12"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="13" y1="9" x2="50" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF647D"/>
+      <stop offset="1" stop-color="#FF2F68"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#frame)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="17.25" fill="none" stroke="#FFFFFF" stroke-opacity=".11" stroke-width="1.5"/>
+  <path d="M16.3 11.2c-4.1 2.4-5.8 8.4-5.8 20.8 0 12.5 1.7 18.5 5.8 20.9 4.3 2.5 9.8-.5 20.6-7.1 10.6-6.5 15.2-10.1 15.2-13.8 0-3.7-4.6-7.3-15.2-13.8-10.8-6.6-16.3-9.5-20.6-7Z" fill="url(#signal)"/>
+  <path d="M22.1 20.1c-2.2 1.3-3.1 4.7-3.1 11.9 0 7.2.9 10.6 3.1 11.9 2.4 1.4 5.4-.3 11.6-4 6-3.7 8.6-5.7 8.6-7.9s-2.6-4.2-8.6-7.9c-6.2-3.7-9.2-5.4-11.6-4Z" fill="#0D1118"/>
+  <path d="m27.1 25.7 10.1 6.1a.3.3 0 0 1 0 .5l-10.1 6.1a.3.3 0 0 1-.5-.3V26a.3.3 0 0 1 .5-.3Z" fill="#F8FAFC"/>
+  <circle cx="17.3" cy="17" r="4.2" fill="#55E0D3" stroke="#0D1118" stroke-width="2.4" filter="url(#glow)"/>
+</svg>

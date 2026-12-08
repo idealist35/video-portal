@@ -11,9 +11,22 @@ require_once __DIR__ . '/db.php';
 // Start session if not already started
 function ensureSession(): void
 {
-    if (session_status() === PHP_SESSION_NONE) {
-        session_start();
+    if (session_status() !== PHP_SESSION_NONE) {
+        return;
     }
+
+    // The session cookie was being set with no flags at all, so it was readable
+    // by any script on the page and was sent over plain HTTP. Secure is tied to
+    // the current request rather than hard-coded, so local development over
+    // http://127.0.0.1 keeps working.
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
 }
 
 // ── Registration ─────────────────────────────────────────────
@@ -57,29 +70,53 @@ function verifyEmail(string $token): bool
 // ── Login / Logout ───────────────────────────────────────────
 
 /**
- * Attempt login. Returns user array on success, null on failure.
+ * Normalise a mobile number for storage and comparison.
  */
-function loginUser(string $email, string $password, bool $remember = false): ?array
+function normalizePhoneNumber(string $phone): string
 {
-    $email = strtolower(trim($email));
+    $phone = trim($phone);
+    if ($phone === '') {
+        return '';
+    }
+
+    $hasLeadingPlus = str_starts_with($phone, '+');
+    $digits = preg_replace('/\D+/', '', $phone) ?? '';
+
+    if (strlen($digits) < 7 || strlen($digits) > 15) {
+        return '';
+    }
+
+    return ($hasLeadingPlus ? '+' : '') . $digits;
+}
+
+/**
+ * Attempt login by mobile number. Email remains an internal fallback for
+ * accounts created before mobile sign-in was introduced.
+ */
+function loginUser(string $identifier, string $password, bool $remember = false): ?array
+{
+    $identifier = trim($identifier);
+    $email = strtolower($identifier);
+    $phone = normalizePhoneNumber($identifier);
+    $rateLimitKey = $phone !== '' ? $phone : $email;
 
     // Check rate limit
-    if (isLoginLocked($email)) {
+    if (isLoginLocked($rateLimitKey)) {
         return null;
     }
 
     $db = getDB();
-    $stmt = $db->prepare("SELECT * FROM users WHERE email = :email");
-    $stmt->execute([':email' => $email]);
+    $stmt = $db->prepare("SELECT * FROM users WHERE phone = :phone OR email = :email LIMIT 1");
+    $stmt->execute([':phone' => $phone, ':email' => $email]);
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
-        recordLoginAttempt($email);
+        recordLoginAttempt($rateLimitKey);
         return null;
     }
 
     // Clear old login attempts on success
-    clearLoginAttempts($email);
+    clearLoginAttempts($rateLimitKey);
 
     // Set session
     ensureSession();
@@ -114,6 +151,11 @@ function logoutUser(): void
         $db = getDB();
         $stmt = $db->prepare("UPDATE users SET remember_token = NULL WHERE id = :id");
         $stmt->execute([':id' => $_SESSION['user_id']]);
+
+        // Signing out should give the slot back, not leave it held.
+        if (function_exists('forgetUserDevice')) {
+            forgetUserDevice((int) $_SESSION['user_id']);
+        }
     }
 
     $_SESSION = [];
@@ -138,7 +180,9 @@ function getCurrentUser(): ?array
         $db = getDB();
         $stmt = $db->prepare("SELECT * FROM users WHERE id = :id");
         $stmt->execute([':id' => $_SESSION['user_id']]);
-        return $stmt->fetch() ?: null;
+        $user = $stmt->fetch() ?: null;
+
+        return $user && acceptUserDevice($user) ? $user : null;
     }
 
     // Try remember_me cookie
@@ -148,7 +192,7 @@ function getCurrentUser(): ?array
         $stmt->execute([':token' => $_COOKIE['remember_token']]);
         $user = $stmt->fetch();
 
-        if ($user) {
+        if ($user && acceptUserDevice($user)) {
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['user_email'] = $user['email'];
             return $user;
@@ -156,6 +200,31 @@ function getCurrentUser(): ?array
     }
 
     return null;
+}
+
+/**
+ * Is this browser still one of the account's allowed devices?
+ *
+ * A browser evicted by a newer sign-in is signed out here: the session and the
+ * remember cookie are cleared so it lands on the login page rather than
+ * half-authenticated. Guarded by function_exists because the auth helpers are
+ * also loaded by API entry points that do not pull the device module in.
+ *
+ * @param array<string, mixed> $user
+ */
+function acceptUserDevice(array $user): bool
+{
+    if (!function_exists('registerUserDevice') || registerUserDevice($user)) {
+        return true;
+    }
+
+    $_SESSION = [];
+    if (!headers_sent()) {
+        setcookie('remember_token', '', ['expires' => 1, 'path' => '/']);
+    }
+    unset($_COOKIE['remember_token']);
+
+    return false;
 }
 
 /**

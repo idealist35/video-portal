@@ -2,13 +2,14 @@
 /**
  * Videos API
  * 
- * GET    /api/videos          — list all videos
- * GET    /api/videos/{id}     — get single video
- * POST   /api/videos          — create video
- * PUT    /api/videos/{id}     — update video
- * DELETE /api/videos/{id}     — delete video
- * GET    /api/videos/{id}/url — get presigned download URL
- * POST   /api/videos/upload-url — get presigned upload URL
+ * GET    /api/videos                        — list all videos
+ * GET    /api/videos/{id}                   — get single video
+ * GET    /api/videos/{id}/url               — get presigned download URL
+ * GET    /api/videos/{id}/thumbnail-upload-url — get presigned URL to upload thumbnail (key: thumbnails/{id}.jpg)
+ * POST   /api/videos                        — create video
+ * POST   /api/videos/upload-url             — get presigned upload URL
+ * PUT    /api/videos/{id}                   — update video (e.g. thumbnail: "thumbnails/123.jpg")
+ * DELETE /api/videos/{id}                   — delete video
  */
 
 $db = getDB();
@@ -35,6 +36,20 @@ switch ($method) {
             echo json_encode([
                 'url' => $r2->getPresignedUrl($video['r2_key'], VIDEO_URL_TTL),
                 'expires_in' => VIDEO_URL_TTL,
+            ]);
+        } elseif ($id && $subAction === 'thumbnail-upload-url') {
+            $stmt = $db->prepare("SELECT id FROM videos WHERE id = :id");
+            $stmt->execute([':id' => $id]);
+            if (!$stmt->fetch()) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Video not found']);
+                break;
+            }
+            $thumbnailKey = 'thumbnails/' . $id . '.jpg';
+            echo json_encode([
+                'upload_url' => $r2->getUploadUrl($thumbnailKey, UPLOAD_URL_TTL),
+                'thumbnail_key' => $thumbnailKey,
+                'expires_in' => UPLOAD_URL_TTL,
             ]);
         } elseif ($id) {
             // Single video

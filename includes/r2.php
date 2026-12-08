@@ -236,7 +236,8 @@ class R2Client
         $signingKey = $this->getSigningKey($date);
         $signature = hash_hmac('sha256', $stringToSign, $signingKey);
 
-        return $this->endpoint . $path . '?' . $queryString . '&X-Amz-Signature=' . $signature;
+        $urlPath = $this->uriEncodePath($path);
+        return $this->endpoint . $urlPath . '?' . $queryString . '&X-Amz-Signature=' . $signature;
     }
 
     // ── Auth Header (for upload/delete) ──────────────────────
