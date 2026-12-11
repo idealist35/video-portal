@@ -69,7 +69,7 @@ $heroImage = $isAvailable
                 <?php if ($isAvailable): ?>
                     <a class="button button--primary button--large" href="<?= htmlspecialchars($firstEpisodeUrl) ?>">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7 8 5-8 5V7Z" fill="currentColor"/></svg>
-                        <?= canWatchStoryEpisode($episodes[0], $user ?? null) ? te('world.play_first') : te('world.unlock_series') ?>
+                        <?= canWatchStoryEpisode($episodes[0], $user ?? null) ? te('world.play_first') : te(blLockedKey('world.unlock_series', $user ?? null)) ?>
                     </a>
                     <button class="button button--glass button--large" type="button" data-random-story>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>

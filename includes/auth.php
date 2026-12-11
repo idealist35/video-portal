@@ -89,6 +89,48 @@ function normalizePhoneNumber(string $phone): string
     return ($hasLeadingPlus ? '+' : '') . $digits;
 }
 
+function latinDigits(string $text): string
+{
+    $map = [];
+    foreach ([0x0660, 0x06F0, 0x09E6, 0xFF10] as $zero) {
+        for ($digit = 0; $digit < 10; $digit++) {
+            $map[mb_chr($zero + $digit, 'UTF-8')] = (string) $digit;
+        }
+    }
+    return strtr($text, $map);
+}
+
+function bdMobileDigits(string $input): ?string
+{
+    $input = latinDigits(preg_replace(['/\p{Cf}+/u', '/^\s*tel:/i'], '', $input) ?? '');
+    if (preg_match('/^[\d\s+().\-\x{00A0}\x{2000}-\x{200A}\x{202F}\x{3000}\x{FF0B}]+$/u', $input) !== 1) {
+        return null;
+    }
+    $digits = preg_replace('/\D+/', '', $input) ?? '';
+    if (str_starts_with($digits, '00')) {
+        $digits = substr($digits, 2);
+    }
+    if (strlen($digits) === 14 && str_starts_with($digits, '8800')) {
+        $digits = substr($digits, 4);
+    } elseif (strlen($digits) === 13 && str_starts_with($digits, '880')) {
+        $digits = substr($digits, 3);
+    } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+        $digits = substr($digits, 1);
+    }
+    return preg_match('/^1[3-9]\d{8}$/', $digits) === 1 ? '880' . $digits : null;
+}
+
+/** @return list<string> */
+function phoneSpellings(string $phone): array
+{
+    $digits = preg_replace('/\D+/', '', latinDigits($phone)) ?? '';
+    $bd = bdMobileDigits($phone);
+    if ($bd === null) {
+        return $digits === '' ? [] : [$digits];
+    }
+    return array_values(array_unique([$bd, '0' . substr($bd, 3), $digits]));
+}
+
 /**
  * Attempt login by mobile number. Email remains an internal fallback for
  * accounts created before mobile sign-in was introduced.
@@ -97,8 +139,8 @@ function loginUser(string $identifier, string $password, bool $remember = false)
 {
     $identifier = trim($identifier);
     $email = strtolower($identifier);
-    $phone = normalizePhoneNumber($identifier);
-    $rateLimitKey = $phone !== '' ? $phone : $email;
+    $numbers = str_contains($identifier, '@') ? [] : phoneSpellings($identifier);
+    $rateLimitKey = $numbers[0] ?? $email;
 
     // Check rate limit
     if (isLoginLocked($rateLimitKey)) {
@@ -106,11 +148,18 @@ function loginUser(string $identifier, string $password, bool $remember = false)
     }
 
     $db = getDB();
-    $stmt = $db->prepare("SELECT * FROM users WHERE phone = :phone OR email = :email LIMIT 1");
-    $stmt->execute([':phone' => $phone, ':email' => $email]);
-    $user = $stmt->fetch();
+    $marks = implode(', ', array_fill(0, count($numbers), '?'));
+    $stmt = $db->prepare("SELECT * FROM users WHERE REPLACE(phone, '+', '') IN ($marks) OR email = ?");
+    $stmt->execute([...$numbers, $email]);
+    $user = null;
+    foreach ($stmt->fetchAll() as $row) {
+        if (password_verify($password, $row['password_hash'])) {
+            $user = $row;
+            break;
+        }
+    }
 
-    if (!$user || !password_verify($password, $user['password_hash'])) {
+    if ($user === null) {
         recordLoginAttempt($rateLimitKey);
         return null;
     }
@@ -118,25 +167,34 @@ function loginUser(string $identifier, string $password, bool $remember = false)
     // Clear old login attempts on success
     clearLoginAttempts($rateLimitKey);
 
-    // Set session
+    signInUser($user, $remember);
+
+    return $user;
+}
+
+function signInUser(array $user, bool $remember): void
+{
     ensureSession();
+    session_regenerate_id(true);
+    if (function_exists('forgetUserDevice')) {
+        forgetUserDevice((int) $user['id']);
+    }
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['user_email'] = $user['email'];
 
     // Remember me — persistent cookie token
     if ($remember) {
         $token = bin2hex(random_bytes(32));
-        $stmt = $db->prepare("UPDATE users SET remember_token = :token WHERE id = :id");
+        $stmt = getDB()->prepare("UPDATE users SET remember_token = :token WHERE id = :id");
         $stmt->execute([':token' => $token, ':id' => $user['id']]);
         setcookie('remember_token', $token, [
             'expires'  => time() + SESSION_LIFETIME,
             'path'     => '/',
+            'secure'   => !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off',
             'httponly'  => true,
             'samesite' => 'Lax',
         ]);
     }
-
-    return $user;
 }
 
 /**
@@ -247,7 +305,8 @@ function hasActiveSubscription(?array $user): bool
 {
     if (!$user) return false;
     if (empty($user['subscription_until'])) return false;
-    return $user['subscription_until'] >= date('Y-m-d H:i:s');
+    $grace = ($user['subscription_status'] ?? null) === 'active' ? BL_GRACE_SECONDS : 0;
+    return $user['subscription_until'] >= date('Y-m-d H:i:s', time() - $grace);
 }
 
 // ── Password Reset ───────────────────────────────────────────

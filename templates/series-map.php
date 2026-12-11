@@ -99,14 +99,14 @@ $firstEpisodeUrl = storyEpisodeLink($episodes[0], $user ?? null);
                 <a class="detailed-map-stop__node"
                    data-progress-dot="<?= (int) $episode['number'] ?>"
                    href="<?= htmlspecialchars($stopUrl) ?>"
-                   aria-label="<?= htmlspecialchars(t($stopUnlocked ? 'map.watch_aria' : 'map.locked_aria', ['season' => (int) $episode['season'], 'episode' => (int) $episode['season_episode']])) ?>">
+                   aria-label="<?= htmlspecialchars(t($stopUnlocked ? 'map.watch_aria' : blLockedKey('map.locked_aria', $user ?? null), ['season' => (int) $episode['season'], 'episode' => (int) $episode['season_episode']])) ?>">
                     <span><?= (int) $episode['season_episode'] ?></span>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 3.4 3.4L18 7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </a>
 
                 <a class="detailed-map-card"
                    href="<?= htmlspecialchars($stopUrl) ?>"
-                   aria-label="<?= htmlspecialchars(($stopUnlocked ? t('common.watch_episode') : t('card.locked')) . ': ' . $episode['title']) ?>">
+                   aria-label="<?= htmlspecialchars(($stopUnlocked ? t('common.watch_episode') : t(blLockedKey('card.locked', $user ?? null))) . ': ' . $episode['title']) ?>">
                     <span class="detailed-map-card__visual">
                         <img <?= posterImageAttributes((string) $episode['poster'], '(max-width: 640px) 92vw, (max-width: 1100px) 45vw, 320px') ?>
                              alt=""

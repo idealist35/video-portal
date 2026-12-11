@@ -23,7 +23,7 @@ $durationLabel = !empty($episode['duration'])
          data-season="<?= $seasonNumber ?>">
     <a class="stream-card__screen"
        href="<?= htmlspecialchars($watchUrl) ?>"
-       aria-label="<?= htmlspecialchars(t($episodeUnlocked ? 'card.watch_aria' : 'card.locked_aria', [
+       aria-label="<?= htmlspecialchars(t($episodeUnlocked ? 'card.watch_aria' : blLockedKey('card.locked_aria', $user ?? null), [
            'season' => $seasonNumber,
            'episode' => $seasonEpisode,
            'title' => (string) $episode['title'],
@@ -49,7 +49,7 @@ $durationLabel = !empty($episode['duration'])
             <span class="stream-card__play stream-card__play--locked" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M8 10V7.5a4 4 0 0 1 8 0V10m-9 0h10a1 1 0 0 1 1 1v6.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 17.5V11a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
-            <span class="stream-card__lock"><?= te('card.locked') ?></span>
+            <span class="stream-card__lock"><?= te(blLockedKey('card.locked', $user ?? null)) ?></span>
         <?php endif; ?>
         <span class="stream-card__watched" data-watched-indicator>
             <svg viewBox="0 0 24 24"><path d="m6 12.5 3.4 3.4L18 7.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -63,7 +63,7 @@ $durationLabel = !empty($episode['duration'])
         ])) ?></p>
         <h3><a href="<?= htmlspecialchars($watchUrl) ?>"><?= htmlspecialchars($episode['short_title'] ?? $episode['title']) ?></a></h3>
         <?php if (!$episodeUnlocked): ?>
-            <p class="stream-card__gate"><?= te('card.locked_note') ?></p>
+            <p class="stream-card__gate"><?= te(blLockedKey('card.locked_note', $user ?? null)) ?></p>
         <?php endif; ?>
         <?php if (!empty($episode['description'])): ?>
             <p class="stream-card__description"><?= htmlspecialchars($episode['description']) ?></p>

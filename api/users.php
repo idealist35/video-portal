@@ -11,11 +11,39 @@
 
 $db = getDB();
 
+/** @param array<string, mixed> $input */
+function apiSubscriptionError(array &$input): ?string
+{
+    foreach (['email', 'password', 'phone', 'source', 'subscription_plan'] as $field) {
+        if (isset($input[$field]) && !is_string($input[$field])) {
+            return "$field must be a string";
+        }
+    }
+    if (!in_array($input['subscription_status'] ?? null, [null, 'active', 'inactive'], true)) {
+        return 'subscription_status must be active or inactive';
+    }
+    foreach (['subscription_until', 'subscription_started_at'] as $field) {
+        if (!array_key_exists($field, $input)) {
+            continue;
+        }
+        $value = $input[$field];
+        $time = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1
+            ? date_create($value, new DateTimeZone(SITE_TIMEZONE))
+            : false;
+        if ($time === false && $value !== null && $value !== '') {
+            return "$field must be a date and time";
+        }
+        $input[$field] = $time ? $time->setTimezone(new DateTimeZone(SITE_TIMEZONE))->format('Y-m-d H:i:s') : null;
+    }
+    return null;
+}
+
 $parts = explode('/', trim($apiPath, '/'));
 $id = isset($parts[1]) && is_numeric($parts[1]) ? (int) $parts[1] : null;
 
 // Fields safe to return (no password hash)
-$safeFields = 'id, email, phone, is_verified, subscription_until, created_at';
+$safeFields = 'id, email, phone, source, is_verified, subscription_until, subscription_status, subscription_plan, '
+    . 'subscription_started_at, created_at';
 
 switch ($method) {
 
@@ -59,18 +87,46 @@ switch ($method) {
             break;
         }
 
-        $phone = empty($input['phone']) ? null : normalizePhoneNumber((string) $input['phone']);
-        if (!empty($input['phone']) && $phone === '') {
+        $error = apiSubscriptionError($input);
+        if ($error !== null) {
+            http_response_code(400);
+            echo json_encode(['error' => $error]);
+            break;
+        }
+
+        $source = $input['source'] ?? null;
+        if ($source !== null && $source !== BL_SOURCE) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Unknown source']);
+            break;
+        }
+
+        $phone = $source === BL_SOURCE
+            ? blNormalizeMsisdn((string) ($input['phone'] ?? ''))
+            : (empty($input['phone']) ? null : normalizePhoneNumber((string) $input['phone']));
+        if (($source === BL_SOURCE && $phone === null) || $phone === '') {
             http_response_code(400);
             echo json_encode(['error' => 'Invalid mobile number']);
             break;
         }
 
+        if ($source === BL_SOURCE) {
+            $stmt = $db->prepare("SELECT id FROM users WHERE phone IN (?, ?, ?) AND phone <> '' ORDER BY phone = ? DESC LIMIT 1");
+            $stmt->execute([...blPhoneSpellings($phone), $phone]);
+            $holder = $stmt->fetchColumn();
+            if ($holder !== false) {
+                http_response_code(409);
+                echo json_encode(['error' => 'Email or mobile number already exists', 'id' => (int) $holder]);
+                break;
+            }
+        }
+
         try {
             $hash = password_hash($input['password'], PASSWORD_BCRYPT);
             $stmt = $db->prepare("
-                INSERT INTO users (email, phone, password_hash, is_verified, subscription_until)
-                VALUES (:email, :phone, :hash, :verified, :sub)
+                INSERT INTO users (email, phone, password_hash, is_verified, subscription_until, source,
+                                   subscription_status, subscription_plan, subscription_started_at)
+                VALUES (:email, :phone, :hash, :verified, :sub, :source, :status, :plan, :started)
             ");
             $stmt->execute([
                 ':email'    => strtolower(trim($input['email'])),
@@ -78,6 +134,10 @@ switch ($method) {
                 ':hash'     => $hash,
                 ':verified' => (int) ($input['is_verified'] ?? 1),
                 ':sub'      => $input['subscription_until'] ?? null,
+                ':source'   => $source,
+                ':status'   => $input['subscription_status'] ?? null,
+                ':plan'     => $input['subscription_plan'] ?? null,
+                ':started'  => $input['subscription_started_at'] ?? null,
             ]);
 
             $newId = (int) $db->lastInsertId();
@@ -85,8 +145,11 @@ switch ($method) {
             echo json_encode(['id' => $newId, 'message' => 'User created']);
         } catch (\PDOException $e) {
             if (str_contains($e->getMessage(), 'UNIQUE')) {
+                $stmt = $db->prepare("SELECT id FROM users WHERE email = :email OR (phone = :phone AND phone <> '')
+                    ORDER BY (phone = :phone AND phone <> '') DESC LIMIT 1");
+                $stmt->execute([':email' => strtolower(trim($input['email'])), ':phone' => $phone]);
                 http_response_code(409);
-                echo json_encode(['error' => 'Email or mobile number already exists']);
+                echo json_encode(['error' => 'Email or mobile number already exists', 'id' => (int) $stmt->fetchColumn()]);
             } else {
                 http_response_code(500);
                 echo json_encode(['error' => 'Failed to create user']);
@@ -101,23 +164,34 @@ switch ($method) {
             break;
         }
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
-
-        if (!empty($input['phone']) && normalizePhoneNumber((string) $input['phone']) === '') {
+        $error = apiSubscriptionError($input);
+        if ($error !== null) {
             http_response_code(400);
-            echo json_encode(['error' => 'Invalid mobile number']);
+            echo json_encode(['error' => $error]);
             break;
         }
 
-        $allowed = ['email', 'phone', 'is_verified', 'subscription_until'];
+        $stmt = $db->prepare("SELECT source FROM users WHERE id = :id");
+        $stmt->execute([':id' => $id]);
+        $blUser = $stmt->fetchColumn() === BL_SOURCE;
+        if (array_key_exists('phone', $input) && ($blUser || !empty($input['phone']))) {
+            $input['phone'] = $blUser ? blNormalizeMsisdn((string) $input['phone']) : normalizePhoneNumber((string) $input['phone']);
+            if (!$input['phone']) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Invalid mobile number']);
+                break;
+            }
+        }
+
+        $allowed = ['email', 'phone', 'is_verified', 'subscription_until', 'subscription_status', 'subscription_plan',
+            'subscription_started_at'];
         $sets = [];
         $params = [':id' => $id];
 
         foreach ($allowed as $field) {
             if (array_key_exists($field, $input)) {
                 $sets[] = "$field = :$field";
-                $params[":$field"] = $field === 'phone'
-                    ? (empty($input[$field]) ? null : normalizePhoneNumber((string) $input[$field]))
-                    : $input[$field];
+                $params[":$field"] = $field === 'phone' && empty($input[$field]) ? null : $input[$field];
             }
         }
 
@@ -135,7 +209,16 @@ switch ($method) {
 
         $sql = "UPDATE users SET " . implode(', ', $sets) . " WHERE id = :id";
         $stmt = $db->prepare($sql);
-        $stmt->execute($params);
+        try {
+            $stmt->execute($params);
+        } catch (\PDOException $e) {
+            if (!str_contains($e->getMessage(), 'UNIQUE')) {
+                throw $e;
+            }
+            http_response_code(409);
+            echo json_encode(['error' => 'Email or mobile number already exists']);
+            break;
+        }
 
         echo json_encode(['message' => 'User updated', 'affected' => $stmt->rowCount()]);
         break;

@@ -89,9 +89,14 @@ php -S localhost:8080 -t public public/index.php
 | `SMTP_USER` | SMTP логин |
 | `SMTP_PASS` | SMTP пароль |
 | `SMTP_FROM_EMAIL` | Email отправителя |
-| `API_ADMIN_TOKEN` | Токен для REST API (используется Cursor Skill) |
+| `API_ADMIN_TOKEN` | Токен для REST API (используется Cursor Skill). Пустой - API закрыт |
+| `AUTH_METHODS` | Способы входа через запятую: `phone` (номер Banglalink, страницы подписки, языки EN и BN), `password` (вход по паролю, регистрация, восстановление). По умолчанию `phone` |
+| `SP_BASE_URL` | Адрес papi SP (хост TDS, `https://fordragopro.com`) для оплаты через Cloud 7 |
+| `SP_API_URL` | Адрес REST SP (`https://notify.udmprovider.com`) для отписки |
+| `BL_SP_SERVICE` | ServiceId Cloud 7, он же `billing_codename` контента в SP |
+| `BL_DEFAULT_PID`, `BL_DEFAULT_OFFER_ID` | Паб и оффер для органики (вход без клика из ссылки). Кнопка Continue есть только при заданных `SP_BASE_URL`, `BL_SP_SERVICE` и этих двух; отписке нужны `SP_API_URL` и `BL_SP_SERVICE` |
 
-Без R2/SMTP портал работает — регистрация и каталог доступны, просто видео не стримятся и email не отправляются.
+Без R2/SMTP портал работает: каталог доступен, просто видео не стримятся и email не отправляются.
 
 ## Структура проекта
 
@@ -124,10 +129,17 @@ video-portal/
 | GET | `/api/users` | Список пользователей |
 | POST | `/api/users` | Создать пользователя |
 | PUT | `/api/users/{id}` | Обновить / продлить подписку |
+| GET | `/api/login-blocks` | Устройства, заблокированные за 3 номера без подписки (блок живёт 24 часа) |
+| DELETE | `/api/login-blocks/{ref}` | Снять блок по коду с экрана абонента |
 | DELETE | `/api/users/{id}` | Удалить пользователя |
 | GET | `/api/stats` | Общая статистика |
 | GET | `/api/stats/videos` | Статистика по видео |
 | GET | `/api/stats/users` | Активность пользователей |
+
+Поля абонента Banglalink в `/api/users`: `source` = `bl`, `phone` (номер, хранится как `8801XXXXXXXXX`),
+`subscription_until`, `subscription_started_at` (дата и время, например `2026-12-14 18:00:00` или ISO 8601 с зоной;
+без зоны читается в `SITE_TIMEZONE`, хранится в `SITE_TIMEZONE`), `subscription_status` (`active` или `inactive`),
+`subscription_plan`. Если такой email или номер уже есть, POST отвечает 409 с `id` записи, где хранится номер (для `source` = `bl` номер ищется во всех написаниях); PUT с занятым email или номером тоже отвечает 409. `subscription_until` - дата продления Cloud 7: пока `subscription_status` = `active`, доступ держится ещё 12 часов после неё.
 
 ## Nginx (production)
 

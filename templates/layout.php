@@ -54,6 +54,10 @@ $scriptStrings = [
     <?php if (isRtl()): ?>
         <link rel="stylesheet" href="/assets/css/rtl.css?v=<?= $rtlVersion ?>">
     <?php endif; ?>
+    <?php if (BL_LOGIN): ?>
+        <link rel="stylesheet" href="/assets/css/bl.css?v=<?= (int) @filemtime(BASE_PATH . '/public/assets/css/bl.css') ?>">
+        <script src="/assets/js/bl.js?v=<?= (int) @filemtime(BASE_PATH . '/public/assets/js/bl.js') ?>" defer></script>
+    <?php endif; ?>
     <?php foreach ($locales as $code => $localeMeta): ?>
         <link rel="alternate" hreflang="<?= htmlspecialchars($localeMeta['html']) ?>" href="<?= htmlspecialchars(rtrim(SITE_URL, '/') . localeSwitchUrl($code)) ?>">
     <?php endforeach; ?>
@@ -118,9 +122,13 @@ $scriptStrings = [
 
             <div class="header-actions">
                 <?php if ($user): ?>
-                    <span class="account-name" title="<?= htmlspecialchars($user['email']) ?>"><?= htmlspecialchars($user['email']) ?></span>
+                    <?php $accountLabel = isBlSubscriber($user) ? (string) $user['phone'] : (string) $user['email']; ?>
+                    <span class="account-name" title="<?= htmlspecialchars($accountLabel) ?>"><?= htmlspecialchars($accountLabel) ?></span>
                     <?php if ($hasSubscription): ?><span class="access-chip"><?= te('header.premium') ?></span><?php endif; ?>
-                    <a href="/logout" class="button button--small button--quiet"><?= te('header.log_out') ?></a>
+                    <?php if (BL_LOGIN && isBlSubscriber($user)): ?>
+                        <a href="/account" class="button button--small button--quiet"><?= te('bl.profile_title') ?></a>
+                    <?php endif; ?>
+                    <a href="<?= htmlspecialchars(BL_LOGIN ? blUrlWithConfirm('logout') : '/logout') ?>" class="button button--small button--quiet"><?= te('header.log_out') ?></a>
                 <?php else: ?>
                     <a href="/login" class="button button--small button--quiet"><?= te('header.log_in') ?></a>
                     <a href="/story/lost-smartphone" class="button button--small button--primary">
@@ -143,6 +151,12 @@ $scriptStrings = [
 <main class="site-main" id="main-content">
     <?php require $contentTemplate; ?>
 </main>
+
+<?php if (BL_LOGIN && ($blPopup = blTakePopup()) !== null): ?>
+    <?php require TEMPLATES_PATH . '/partials/bl-popup.php'; ?>
+<?php elseif (BL_LOGIN && $user && ($_GET['confirm'] ?? '') === 'logout'): ?>
+    <?php require TEMPLATES_PATH . '/partials/bl-logout-confirm.php'; ?>
+<?php endif; ?>
 
 <footer class="site-footer">
     <div class="site-footer__inner section-shell">
