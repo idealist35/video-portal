@@ -3104,6 +3104,9 @@ function canWatchStoryEpisode(array $episode, ?array $viewer): bool
     if ($viewer === null) {
         return false;
     }
+    if (function_exists('isBlSubscriber') && isBlSubscriber($viewer)) {
+        return hasActiveSubscription($viewer);
+    }
     if (!defined('ENFORCE_SUBSCRIPTION') || !ENFORCE_SUBSCRIPTION) {
         return true;
     }

@@ -111,6 +111,29 @@ define('CSRF_TOKEN_LIFETIME', 3600);    // 1 hour
 define('LOGIN_MAX_ATTEMPTS', 5);
 define('LOGIN_LOCKOUT_SECONDS', 900); // 15 minutes
 
+$authMethods = array_intersect(array_map('trim', explode(',', strtolower(env('AUTH_METHODS', 'phone')))), ['phone', 'password']) ?: ['phone'];
+define('BL_LOGIN', in_array('phone', $authMethods, true));
+define('PASSWORD_LOGIN', in_array('password', $authMethods, true));
+
+define('SP_BASE_URL', rtrim(env('SP_BASE_URL', ''), '/'));
+define('SP_API_URL', rtrim(env('SP_API_URL', ''), '/'));
+define('BL_GRACE_SECONDS', 12 * 3600);
+define('BL_SP_CODENAME', 'Univeomebd_bl');
+define('BL_SP_SERVICE', env('BL_SP_SERVICE', ''));
+define('BL_DEFAULT_PID', (int) env('BL_DEFAULT_PID', '0'));
+define('BL_DEFAULT_OFFER_ID', (int) env('BL_DEFAULT_OFFER_ID', '0'));
+define('BL_OTP_SECONDS', (int) env('BL_OTP_SECONDS', '300'));
+
+define('BL_SUPPORT_EMAIL', 'main@helptoclients.com');
+define('BL_PREFIXES', ['014', '019']);
+define('BL_DEVICE_MISS_LIMIT', 3);
+define('BL_PLAN_NAME', 'Univeome Daily');
+define('BL_PLAN_PRICE', '3');
+define('BL_PLAN_DAYS', 1);
+define('BL_CARE_EMAIL', 'support@cloud7bd.com');
+define('BL_CARE_PHONE', '+8801957931782');
+define('BL_CARE_HOURS', '10 AM - 6 PM');
+
 // -- Presigned URL TTL --
 define('VIDEO_URL_TTL', 1800);  // 30 minutes
 define('UPLOAD_URL_TTL', 3600); // 1 hour

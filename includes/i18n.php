@@ -23,7 +23,7 @@ const LOCALE_COOKIE_LIFETIME = 31536000; // one year
  */
 function availableLocales(): array
 {
-    return [
+    $locales = [
         'en' => [
             'label'  => 'English',
             'native' => 'English',
@@ -52,7 +52,15 @@ function availableLocales(): array
             'dir'    => 'ltr',
             'html'   => 'th',
         ],
+        'bn' => [
+            'label'  => 'Bengali',
+            'native' => 'বাংলা',
+            'short'  => 'BN',
+            'dir'    => 'ltr',
+            'html'   => 'bn',
+        ],
     ];
+    return array_intersect_key($locales, array_flip(BL_LOGIN ? ['en', 'bn'] : ['en', 'ar', 'fr', 'th']));
 }
 
 function isSupportedLocale(string $locale): bool

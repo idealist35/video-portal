@@ -1,0 +1,333 @@
+.bl-popup {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    margin: auto;
+    width: min(calc(100% - 48px), 400px);
+    height: fit-content;
+    padding: 28px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    color: var(--text);
+    text-align: center;
+    box-shadow: var(--shadow), 0 0 0 100vmax rgba(0, 0, 0, .6);
+}
+
+.bl-popup__icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: rgba(255, 107, 124, .12);
+    color: var(--danger);
+}
+
+.bl-popup__icon--info {
+    background: rgba(255, 61, 112, .14);
+    color: var(--pink-light);
+}
+
+.bl-popup--auto {
+    overflow: hidden;
+    animation: bl-toast-hide .3s ease 5s forwards;
+}
+
+.bl-popup__icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.bl-popup p {
+    margin: 0;
+    color: var(--text-soft);
+    font-size: .85rem;
+}
+
+.bl-popup .bl-popup__text {
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.bl-popup p + p {
+    margin-top: 10px;
+}
+
+.bl-popup__ref {
+    color: var(--muted);
+    font-size: .72rem;
+}
+
+.bl-popup form {
+    margin: 0;
+}
+
+.bl-popup .bl-actions {
+    margin-top: 24px;
+}
+
+.bl-actions {
+    display: grid;
+    gap: 10px;
+    margin: 20px 0 0;
+}
+
+.bl-actions--pair {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+}
+
+.bl-actions--pair > form {
+    display: flex;
+}
+
+.bl-actions--pair .btn {
+    height: 100%;
+    line-height: 1.2;
+}
+
+.bl-actions .btn,
+.bl-actions form {
+    width: 100%;
+}
+
+.btn.bl-btn-danger {
+    border-color: rgba(255, 107, 124, .35);
+    color: var(--danger);
+    background: rgba(255, 107, 124, .1);
+}
+
+.btn.bl-btn-danger:hover {
+    border-color: rgba(255, 107, 124, .55);
+    background: rgba(255, 107, 124, .16);
+}
+
+.bl-msisdn {
+    display: block;
+}
+
+.bl-plan {
+    margin: 0 0 22px;
+    padding: 16px 18px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: rgba(255, 61, 112, .06);
+}
+
+.bl-plan__title {
+    margin: 0 0 6px;
+    color: var(--muted-strong);
+}
+
+.bl-plan__label {
+    margin: 0;
+    color: var(--pink-light);
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.bl-otp-input {
+    letter-spacing: .4em;
+}
+
+.bl-resend {
+    margin: 14px 0 0;
+}
+
+.bl-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.bl-care p {
+    margin: 2px 0;
+}
+
+.bl-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 12px 18px;
+    margin: 0 0 8px;
+}
+
+.bl-facts dt {
+    color: var(--muted);
+}
+
+.bl-facts dd {
+    margin: 0;
+    color: var(--text);
+}
+
+.bl-status {
+    display: inline-block;
+    padding: 3px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-weight: 800;
+}
+
+.bl-status--active {
+    border-color: rgba(101, 223, 161, .28);
+    color: var(--green);
+    background: rgba(101, 223, 161, .1);
+}
+
+.bl-status--inactive {
+    border-color: rgba(255, 107, 124, .28);
+    color: var(--danger);
+    background: rgba(255, 107, 124, .1);
+}
+
+.bl-toast {
+    position: fixed;
+    top: calc(var(--header-height) + 16px);
+    left: 50%;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: calc(100% - 32px);
+    min-width: min(calc(100% - 32px), 300px);
+    padding: 14px 24px 17px 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 61, 112, .3);
+    border-radius: 12px;
+    color: var(--text);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-soft);
+    font-size: .85rem;
+    font-weight: 800;
+    transform: translateX(-50%);
+    animation: bl-toast-out .3s ease 5s forwards;
+}
+
+.bl-toast__icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    color: var(--pink-light);
+    background: rgba(255, 61, 112, .14);
+}
+
+.bl-toast__progress,
+.bl-popup__progress {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: var(--pink-light);
+    transform-origin: left center;
+    animation: bl-toast-progress 5s linear forwards;
+}
+
+.bl-toast:hover,
+.bl-toast:hover .bl-toast__progress,
+.bl-popup--auto:hover,
+.bl-popup--auto:hover .bl-popup__progress {
+    animation-play-state: paused;
+}
+
+@keyframes bl-toast-progress {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
+}
+
+@keyframes bl-toast-out {
+    to {
+        visibility: hidden;
+        opacity: 0;
+        transform: translate(-50%, -8px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bl-toast,
+    .bl-popup--auto {
+        animation-name: bl-toast-hide;
+        animation-duration: 0s;
+    }
+
+    .bl-popup__progress {
+        animation: none;
+    }
+}
+
+@keyframes bl-toast-hide {
+    to {
+        visibility: hidden;
+        opacity: 0;
+    }
+}
+
+.form-input[aria-invalid="true"],
+.form-input[aria-invalid="true"]:focus {
+    border-color: rgba(255, 107, 124, .6);
+}
+
+.form-input[aria-invalid="true"]:focus-visible {
+    outline-color: rgba(255, 107, 124, .6);
+}
+
+.bl-field-hint,
+.bl-field-error {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: .85rem;
+    line-height: 1.4;
+}
+
+.bl-field-error {
+    color: var(--danger);
+}
+
+.auth-title + [data-bl-login] {
+    margin-top: 28px;
+}
+
+.auth-card .form-group label,
+.auth-card .auth-subtitle,
+.auth-card .auth-footer,
+.auth-card .bl-plan__title,
+.auth-card .bl-timer,
+.auth-card .bl-facts {
+    font-size: .85rem;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+.auth-card .auth-footer a {
+    font-size: inherit;
+}
+
+.auth-card .auth-title + .bl-facts {
+    margin-top: 28px;
+}
+
+.bl-popup .link-accent {
+    font-size: inherit;
+}
+
+.auth-card .checkbox-label,
+.auth-card .form-row .link-muted {
+    font-size: .85rem;
+}
+
+.auth-card .checkbox-label {
+    font-weight: 400;
+}

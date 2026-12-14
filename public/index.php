@@ -55,6 +55,8 @@ require_once __DIR__ . '/../includes/hls.php';
 require_once __DIR__ . '/../includes/media_access.php';
 require_once __DIR__ . '/../includes/user_devices.php';
 require_once __DIR__ . '/../includes/legal_policies.php';
+require_once __DIR__ . '/../includes/bl_login.php';
+require_once __DIR__ . '/../includes/bl_subscribe.php';
 
 // Parse request path
 $requestUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -68,7 +70,7 @@ if (str_starts_with($path, '/api/')) {
     // API auth check (Bearer token)
     $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     $token = str_replace('Bearer ', '', $authHeader);
-    if ($token !== API_ADMIN_TOKEN) {
+    if (API_ADMIN_TOKEN === '' || !hash_equals(API_ADMIN_TOKEN, $token)) {
         http_response_code(401);
         echo json_encode(['error' => 'Unauthorized']);
         exit;
@@ -84,6 +86,9 @@ if (str_starts_with($path, '/api/')) {
             break;
         case str_starts_with($apiPath, '/stats'):
             require __DIR__ . '/../api/stats.php';
+            break;
+        case $apiPath === '/login-blocks' || str_starts_with($apiPath, '/login-blocks/'):
+            require __DIR__ . '/../api/login_blocks.php';
             break;
         default:
             http_response_code(404);
@@ -137,7 +142,7 @@ function getFlash(): ?array
 function safeRedirectTarget(?string $value): ?string
 {
     $value = trim((string) $value);
-    if ($value === '' || $value[0] !== '/' || preg_match('#^/[\\\\/]#', $value)) {
+    if ($value === '' || $value[0] !== '/' || preg_match('#^/[\\\\/]|[\x00-\x20\x7F\\\\]#', $value)) {
         return null;
     }
 
@@ -282,6 +287,13 @@ function buildCatalogVideos(PDO $db, R2Client $r2, int $page = 1, int $perPage =
         'hasMore' => $total > $offset + count($videos),
     ];
 }
+
+if (BL_LOGIN && $method === 'GET') {
+    blCaptureClick();
+}
+
+$next = $_POST['next'] ?? $_GET['next'] ?? null;
+$next = safeRedirectTarget(is_string($next) ? $next : null);
 
 switch ($path) {
 
@@ -428,6 +440,10 @@ switch ($path) {
         // One episode is the public demo; the rest of the library needs an
         // account. Signing in returns the viewer to the episode they asked for.
         $user = getCurrentUser();
+        if (!canWatchStoryEpisode($episode, $user) && isBlSubscriber($user)) {
+            header('Location: /subscribe?next=' . rawurlencode((string) $episode['watch_url']));
+            exit;
+        }
         if (!canWatchStoryEpisode($episode, $user)) {
             setFlash('error', t('flash.login_for_episode'));
             header('Location: /login?next=' . rawurlencode((string) $episode['watch_url']));
@@ -566,38 +582,59 @@ switch ($path) {
         exit;
 
     // ── Login ────────────────────────────────────────────────
-    case '/login':
-        // Where to land afterwards: the gated episode that sent them here.
-        $next = safeRedirectTarget($_POST['next'] ?? $_GET['next'] ?? null);
-        $loginUrl = '/login' . ($next === null ? '' : '?next=' . rawurlencode($next));
+    case (BL_LOGIN ? '/login' : null):
+        handleBlLogin($method, $next);
+        break;
+
+    case passwordLoginPath():
+        $loginUrl = withNext(passwordLoginPath(), $next);
         if (getCurrentUser()) {
             header('Location: ' . ($next ?? '/'));
             exit;
         }
         if ($method === 'POST') {
+            $typedPhone = is_string($_POST['phone'] ?? null) ? $_POST['phone'] : '';
             if (!validateCsrf()) {
-                setFlash('error', t('flash.invalid_form'));
+                formError('flash.invalid_form', ['phone' => $typedPhone]);
                 header('Location: ' . $loginUrl);
                 exit;
             }
-            // The public flow is mobile-first. Keep accepting the old `email`
-            // field so bookmarks and older clients are not broken during the
-            // transition to phone-number sign-in.
             $loginIdentifier = $_POST['phone'] ?? $_POST['email'] ?? '';
-            $user = loginUser($loginIdentifier, $_POST['password'] ?? '', !empty($_POST['remember']));
+            $loginIdentifier = is_string($loginIdentifier) ? $loginIdentifier : '';
+            $user = loginUser($loginIdentifier, is_string($_POST['password'] ?? null) ? $_POST['password'] : '', !empty($_POST['remember']));
             if ($user) {
                 header('Location: ' . ($next ?? '/'));
                 exit;
             }
-            setFlash('error', t('flash.invalid_credentials'));
+            formError('flash.invalid_credentials', ['phone' => $typedPhone]);
             header('Location: ' . $loginUrl);
             exit;
         }
         render('login', ['pageTitle' => t('page.login'), 'next' => $next]);
         break;
 
+    case (BL_LOGIN ? '/subscribe' : null):
+        handleBlSubscribe($method, $next);
+        break;
+
+    case (BL_LOGIN ? '/subscribe/otp' : null):
+        handleBlOtp($method, $next);
+        break;
+
+    case (BL_LOGIN ? '/subscribed' : null):
+        handleBlSubscribed($next);
+        break;
+
+    case (BL_LOGIN ? '/account' : null):
+        handleBlAccount();
+        break;
+
+    case (BL_LOGIN ? '/account/unsubscribe' : null):
+        handleBlUnsubscribe($method);
+        break;
+
     // ── Register ─────────────────────────────────────────────
-    case '/register':
+    case (PASSWORD_LOGIN ? '/register' : null):
         if (getCurrentUser()) {
             header('Location: /');
             exit;
@@ -615,7 +652,7 @@ switch ($path) {
         }
         if ($method === 'POST') {
             if (!validateCsrf()) {
-                setFlash('error', t('flash.invalid_form'));
+                formError('flash.invalid_form');
                 header('Location: /register');
                 exit;
             }
@@ -624,12 +661,12 @@ switch ($path) {
             $passwordConfirm = $_POST['password_confirm'] ?? '';
 
             if (strlen($password) < 6) {
-                setFlash('error', t('flash.password_too_short'));
+                formError('flash.password_too_short');
                 header('Location: /register');
                 exit;
             }
             if ($password !== $passwordConfirm) {
-                setFlash('error', t('flash.passwords_mismatch'));
+                formError('flash.passwords_mismatch');
                 header('Location: /register');
                 exit;
             }
@@ -644,13 +681,13 @@ switch ($path) {
                     sendWelcomeEmail($email, $row['verify_token']);
                 }
                 setFlash('success', t('flash.register_success'));
-                header('Location: /login');
+                header('Location: ' . passwordLoginPath());
                 exit;
             } catch (\PDOException $e) {
                 if (str_contains($e->getMessage(), 'UNIQUE')) {
-                    setFlash('error', t('flash.email_taken'));
+                    formError('flash.email_taken');
                 } else {
-                    setFlash('error', t('flash.register_failed'));
+                    formError('flash.register_failed');
                 }
                 header('Location: /register');
                 exit;
@@ -667,14 +704,14 @@ switch ($path) {
         } else {
             setFlash('error', t('flash.verify_invalid'));
         }
-        header('Location: /login');
+        header('Location: ' . passwordLoginPath());
         exit;
 
     // ── Forgot Password ─────────────────────────────────────
-    case '/forgot-password':
+    case (PASSWORD_LOGIN ? '/forgot-password' : null):
         if ($method === 'POST') {
             if (!validateCsrf()) {
-                setFlash('error', t('flash.invalid_form'));
+                formError('flash.invalid_form');
                 header('Location: /forgot-password');
                 exit;
             }
@@ -685,32 +722,32 @@ switch ($path) {
             }
             // Always show success to prevent email enumeration
             setFlash('success', t('flash.reset_sent'));
-            header('Location: /login');
+            header('Location: ' . passwordLoginPath());
             exit;
         }
         render('forgot-password', ['pageTitle' => t('page.forgot')]);
         break;
 
     // ── Reset Password ──────────────────────────────────────
-    case '/reset-password':
+    case (PASSWORD_LOGIN ? '/reset-password' : null):
         $token = $_GET['token'] ?? $_POST['token'] ?? '';
         if ($method === 'POST') {
             if (!validateCsrf()) {
-                setFlash('error', t('flash.invalid_form'));
+                formError('flash.invalid_form');
                 header('Location: /reset-password?token=' . urlencode($token));
                 exit;
             }
             $password = $_POST['password'] ?? '';
             if (strlen($password) < 6) {
-                setFlash('error', t('flash.password_too_short'));
+                formError('flash.password_too_short');
                 header('Location: /reset-password?token=' . urlencode($token));
                 exit;
             }
             if (resetPassword($token, $password)) {
                 setFlash('success', t('flash.password_updated'));
-                header('Location: /login');
+                header('Location: ' . passwordLoginPath());
             } else {
-                setFlash('error', t('flash.reset_invalid'));
+                formError('flash.reset_invalid');
                 header('Location: /forgot-password');
             }
             exit;
@@ -805,6 +842,10 @@ switch ($path) {
         exit;
 
     // ── Logout ───────────────────────────────────────────────
+    case (BL_LOGIN ? '/logout' : null):
+        handleBlLogout($method);
+        break;
+
     case '/logout':
         logoutUser();
         header('Location: /login');
